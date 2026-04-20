@@ -1,0 +1,20 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Local/private school materials. Keep these out of public GitHub repos.
+aziliao/
+data/incoming/*
+data/exports/*
+data/knowledge/*
+!data/knowledge/00_首版知识库说明.md
+
+# Runtime and editor files.
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
