@@ -255,10 +255,25 @@ class GraduateAssistant:
             sentences = re.split(r"(?<=[。；;])", text)
             for sentence in sentences:
                 sentence = sentence.strip()
-                if len(sentence) < 12 or sentence in seen:
+                if len(sentence) < 12 or sentence in seen or sentence.startswith(("加的", "。", "；")):
+                    continue
+                if "请假" in question and "教师" not in question and ("教师" in sentence or "调课" in sentence):
+                    continue
+                if "请假" in question and not any(word in sentence for word in ("请假", "2周", "两周", "因事", "因病")):
                     continue
                 score = sum(5 for term in query_terms if term in sentence)
                 score += sum(1 for word in ("应当", "必须", "可以", "不得", "批准", "申请", "办理") if word in sentence)
+                if "请假" in question:
+                    if "由所在学院" in sentence or "报研究生院批准" in sentence:
+                        score += 15
+                    if "2周以内" in sentence or "2周以上" in sentence or "超过2周" in sentence:
+                        score += 8
+                    if "自动退学" in sentence:
+                        score -= 6
+                if "休学" in question and "休学期满" in sentence:
+                    score += 10
+                if ("重修" in question or "补考" in question) and "课程考核不合格" in sentence:
+                    score += 10
                 if score <= 0:
                     continue
                 seen.add(sentence)
