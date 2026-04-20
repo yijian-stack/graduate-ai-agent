@@ -7,6 +7,7 @@ from agent.config import AgentConfig, load_config
 from agent.guardrails import check_input, check_output
 from agent.llm import LLMError, OpenAICompatibleClient
 from agent.loader import DocumentChunk, load_chunks
+from agent.local_model import LocalHFClient, LocalModelError
 from agent.retriever import BM25Retriever, SearchResult
 
 
@@ -27,6 +28,7 @@ class GraduateAssistant:
     def __init__(self, config: AgentConfig | None = None) -> None:
         self.config = config or load_config()
         self.llm = OpenAICompatibleClient(self.config.llm)
+        self.local_model = LocalHFClient(self.config.local_model)
         self.rebuild()
 
     def rebuild(self) -> None:
@@ -60,11 +62,13 @@ class GraduateAssistant:
             )
 
         answer_mode = self.config.answer_mode
-        if answer_mode not in {"auto", "retrieval", "rag", "llm_only"}:
+        if answer_mode not in {"auto", "retrieval", "rag", "llm_only", "local_rag", "local_only"}:
             answer_mode = "auto"
 
         if answer_mode == "llm_only":
             return self._answer_llm_only(normalized_question, role)
+        if answer_mode == "local_only":
+            return self._answer_local_only(normalized_question, role)
 
         results = self.retriever.search(
             normalized_question,
@@ -82,7 +86,14 @@ class GraduateAssistant:
             )
 
         model_used = "extractive"
-        if self.config.llm.enabled and answer_mode in {"auto", "rag"}:
+        if self.local_model.enabled and answer_mode in {"auto", "local_rag"}:
+            try:
+                answer_text = self.local_model.complete_rag(normalized_question, role, results)
+                model_used = self.local_model.model_name
+            except LocalModelError as exc:
+                answer_text = self._extractive_answer(normalized_question, results)
+                answer_text += f"\n\n备注：本地模型调用失败，已切换为检索式回答。错误：{exc}"
+        elif self.config.llm.enabled and answer_mode in {"auto", "rag"}:
             try:
                 answer_text = self.llm.complete(
                     normalized_question,
@@ -173,6 +184,52 @@ class GraduateAssistant:
             reasons=tuple(),
             sources=tuple(),
             model_used=self.config.llm.model,
+            knowledge_count=len(self.chunks),
+        )
+
+    def _answer_local_only(self, question: str, role: str) -> Answer:
+        if not self.local_model.enabled:
+            return Answer(
+                answer=(
+                    "当前已切换到“仅本地小模型”模式，但还没有配置 LOCAL_MODEL_NAME。"
+                    "请在 .env 中设置 LOCAL_MODEL_NAME=Qwen/Qwen2.5-0.5B-Instruct 后重启服务。"
+                ),
+                blocked=False,
+                reasons=tuple(),
+                sources=tuple(),
+                model_used="local_only_unconfigured",
+                knowledge_count=len(self.chunks),
+            )
+        try:
+            answer_text = self.local_model.complete_direct(question, role)
+        except LocalModelError as exc:
+            return Answer(
+                answer=f"本地模型调用失败：{exc}",
+                blocked=False,
+                reasons=tuple(),
+                sources=tuple(),
+                model_used="local_only_error",
+                knowledge_count=len(self.chunks),
+            )
+        output_guardrail = check_output(answer_text, self.config.guardrails)
+        if output_guardrail.blocked:
+            return Answer(
+                answer=(
+                    "模型输出可能涉及未公开或个人敏感信息，系统已停止输出。"
+                    f"请联系{self.config.office_contact}进行线下核验。"
+                ),
+                blocked=True,
+                reasons=output_guardrail.reasons,
+                sources=tuple(),
+                model_used="output_guardrail",
+                knowledge_count=len(self.chunks),
+            )
+        return Answer(
+            answer=answer_text,
+            blocked=False,
+            reasons=tuple(),
+            sources=tuple(),
+            model_used=self.local_model.model_name,
             knowledge_count=len(self.chunks),
         )
 

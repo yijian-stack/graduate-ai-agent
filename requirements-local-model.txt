@@ -1,0 +1,6 @@
+# Optional local model test dependencies.
+# The current machine already has these installed; keep this file for a clean setup.
+torch>=2.2.0
+transformers>=4.41.0
+huggingface-hub>=0.23.0,<1.0
+

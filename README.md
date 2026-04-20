@@ -40,11 +40,10 @@ LLM_MODEL=你的模型名
 
 ## 本地小模型测试
 
-8GB 显存电脑可以先用 Ollama 跑小模型测试。复制 `.env.ollama.example` 为 `.env` 后，系统会切到 `ANSWER_MODE=llm_only`，也就是临时关闭检索、直接问本地模型：
+8GB 显存电脑可以先跑极小 Qwen 模型测试。复制 `.env.local.example` 为 `.env` 后，系统会切到 `ANSWER_MODE=local_rag`，也就是“学校资料检索 + 本地小模型整理回答”：
 
 ```powershell
-ollama pull qwen2.5:1.5b
-Copy-Item .env.ollama.example .env
+Copy-Item .env.local.example .env
 python app\main.py --host 127.0.0.1 --port 8000
 ```
 

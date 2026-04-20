@@ -30,7 +30,9 @@ class RequestHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "knowledge_count": len(assistant.chunks),
-                    "llm_enabled": assistant.config.llm.enabled,
+                    "llm_enabled": assistant.config.llm.enabled or assistant.local_model.enabled,
+                    "local_model_enabled": assistant.local_model.enabled,
+                    "local_model": assistant.local_model.model_name,
                     "assistant_name": assistant.config.assistant_name,
                     "answer_mode": assistant.config.answer_mode,
                 }

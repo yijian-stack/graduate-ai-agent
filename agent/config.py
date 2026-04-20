@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agent.local_model import LocalModelConfig
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
@@ -61,6 +62,7 @@ class AgentConfig:
     answer_mode: str = "auto"
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
     llm: LLMConfig = field(default_factory=LLMConfig)
+    local_model: LocalModelConfig = field(default_factory=LocalModelConfig)
     guardrails: GuardrailConfig = field(default_factory=GuardrailConfig)
 
 
@@ -81,6 +83,7 @@ def load_config(path: Path | None = None) -> AgentConfig:
 
     retrieval_data = data.get("retrieval", {})
     llm_data = data.get("llm", {})
+    local_model_data = data.get("local_model", {})
     guardrail_data = data.get("guardrails", {})
 
     llm = LLMConfig(
@@ -103,6 +106,11 @@ def load_config(path: Path | None = None) -> AgentConfig:
             min_score=float(retrieval_data.get("min_score", 0.15)),
         ),
         llm=llm,
+        local_model=LocalModelConfig(
+            model_name=os.getenv("LOCAL_MODEL_NAME", local_model_data.get("model_name", "")),
+            max_new_tokens=int(os.getenv("LOCAL_MODEL_MAX_NEW_TOKENS", local_model_data.get("max_new_tokens", 420))),
+            temperature=float(os.getenv("LOCAL_MODEL_TEMPERATURE", local_model_data.get("temperature", 0.2))),
+        ),
         guardrails=GuardrailConfig(
             blocked_keywords=_as_tuple(guardrail_data.get("blocked_keywords")),
             offline_topics=_as_tuple(guardrail_data.get("offline_topics")),
