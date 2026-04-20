@@ -32,6 +32,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                     "knowledge_count": len(assistant.chunks),
                     "llm_enabled": assistant.config.llm.enabled,
                     "assistant_name": assistant.config.assistant_name,
+                    "answer_mode": assistant.config.answer_mode,
                 }
             )
             return
@@ -126,4 +127,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

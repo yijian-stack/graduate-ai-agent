@@ -38,6 +38,18 @@ LLM_MODEL=你的模型名
 
 然后重启服务。系统会把检索到的资料片段发给模型，并要求模型只依据片段回答。
 
+## 本地小模型测试
+
+8GB 显存电脑可以先用 Ollama 跑小模型测试。复制 `.env.ollama.example` 为 `.env` 后，系统会切到 `ANSWER_MODE=llm_only`，也就是临时关闭检索、直接问本地模型：
+
+```powershell
+ollama pull qwen2.5:1.5b
+Copy-Item .env.ollama.example .env
+python app\main.py --host 127.0.0.1 --port 8000
+```
+
+详细说明见 [docs/local_model_test.md](docs/local_model_test.md)。正式政策问答建议使用 `ANSWER_MODE=rag`。
+
 ## 转换 PDF/Word/Excel
 
 首版 Web 服务不强制安装依赖。需要批量转换文件时：
@@ -84,4 +96,3 @@ tests/                 基础测试
 2. 整理 50-100 条高频问答作为验收集。
 3. 小范围试运行并记录错误回答。
 4. 再根据真实并发和安全要求决定是否私有化部署大模型。
-

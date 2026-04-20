@@ -57,6 +57,8 @@ class AgentConfig:
     assistant_name: str = "研究生管理智能问答"
     office_contact: str = "研究生院相关科室"
     system_prompt: str = ""
+    direct_system_prompt: str = ""
+    answer_mode: str = "auto"
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
     llm: LLMConfig = field(default_factory=LLMConfig)
     guardrails: GuardrailConfig = field(default_factory=GuardrailConfig)
@@ -94,6 +96,8 @@ def load_config(path: Path | None = None) -> AgentConfig:
         assistant_name=data.get("assistant_name", "研究生管理智能问答"),
         office_contact=data.get("office_contact", "研究生院相关科室"),
         system_prompt=data.get("system_prompt", ""),
+        direct_system_prompt=data.get("direct_system_prompt", ""),
+        answer_mode=os.getenv("ANSWER_MODE", data.get("answer_mode", "auto")).lower(),
         retrieval=RetrievalConfig(
             top_k=int(retrieval_data.get("top_k", 5)),
             min_score=float(retrieval_data.get("min_score", 0.15)),

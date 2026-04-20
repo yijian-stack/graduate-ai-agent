@@ -58,6 +58,13 @@ class GraduateAssistant:
                 knowledge_count=len(self.chunks),
             )
 
+        answer_mode = self.config.answer_mode
+        if answer_mode not in {"auto", "retrieval", "rag", "llm_only"}:
+            answer_mode = "auto"
+
+        if answer_mode == "llm_only":
+            return self._answer_llm_only(normalized_question, role)
+
         results = self.retriever.search(
             normalized_question,
             top_k=self.config.retrieval.top_k,
@@ -74,7 +81,7 @@ class GraduateAssistant:
             )
 
         model_used = "extractive"
-        if self.config.llm.enabled:
+        if self.config.llm.enabled and answer_mode in {"auto", "rag"}:
             try:
                 answer_text = self.llm.complete(
                     normalized_question,
@@ -110,6 +117,61 @@ class GraduateAssistant:
             reasons=tuple(),
             sources=tuple(self._source_dicts(results)),
             model_used=model_used,
+            knowledge_count=len(self.chunks),
+        )
+
+    def _answer_llm_only(self, question: str, role: str) -> Answer:
+        if not self.config.llm.enabled:
+            return Answer(
+                answer=(
+                    "当前已切换到“仅本地模型”测试模式，但还没有配置模型接口。\n\n"
+                    "如果用 Ollama，可以先安装 Ollama 并运行：\n"
+                    "1. ollama pull qwen2.5:1.5b\n"
+                    "2. ollama serve\n"
+                    "3. 复制 .env.ollama.example 为 .env 后重启本服务。"
+                ),
+                blocked=False,
+                reasons=tuple(),
+                sources=tuple(),
+                model_used="llm_only_unconfigured",
+                knowledge_count=len(self.chunks),
+            )
+        try:
+            answer_text = self.llm.complete_direct(
+                question,
+                role,
+                system_prompt=self.config.direct_system_prompt,
+            )
+        except LLMError as exc:
+            return Answer(
+                answer=f"本地模型接口调用失败：{exc}",
+                blocked=False,
+                reasons=tuple(),
+                sources=tuple(),
+                model_used="llm_only_error",
+                knowledge_count=len(self.chunks),
+            )
+
+        output_guardrail = check_output(answer_text, self.config.guardrails)
+        if output_guardrail.blocked:
+            return Answer(
+                answer=(
+                    "模型输出可能涉及未公开或个人敏感信息，系统已停止输出。"
+                    f"请联系{self.config.office_contact}进行线下核验。"
+                ),
+                blocked=True,
+                reasons=output_guardrail.reasons,
+                sources=tuple(),
+                model_used="output_guardrail",
+                knowledge_count=len(self.chunks),
+            )
+
+        return Answer(
+            answer=answer_text,
+            blocked=False,
+            reasons=tuple(),
+            sources=tuple(),
+            model_used=self.config.llm.model,
             knowledge_count=len(self.chunks),
         )
 
