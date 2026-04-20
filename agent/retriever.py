@@ -11,6 +11,42 @@ from agent.loader import DocumentChunk
 WORD_RE = re.compile(r"[A-Za-z0-9_]+")
 CHINESE_RE = re.compile(r"[\u4e00-\u9fff]+")
 
+DOMAIN_TERMS = (
+    "请假",
+    "休学",
+    "复学",
+    "重修",
+    "补考",
+    "缓考",
+    "免修",
+    "先修",
+    "学位",
+    "博士",
+    "硕士",
+    "开题",
+    "中期",
+    "答辩",
+    "注册",
+    "退学",
+    "转专业",
+    "课程",
+    "考核",
+    "成绩",
+    "创新成果",
+    "培养方案",
+    "审批",
+    "批准",
+)
+
+TERM_EXPANSIONS = {
+    "请假": ("请假手续", "因事", "因病", "批准", "学院批准", "研究生院批准", "2周"),
+    "休学": ("休学期满", "复学申请", "继续休学", "健康证明", "复学资格"),
+    "重修": ("补考", "课程考核不合格", "教务系统", "选课重修", "改修"),
+    "补考": ("重修", "课程考核不合格", "下一次开课", "成绩"),
+    "学位": ("申请学位", "学位授予", "创新成果", "论文", "答辩"),
+    "开题": ("开题报告", "开题考核", "未通过", "培养过程"),
+}
+
 
 def tokenize(text: str) -> list[str]:
     lowered = text.lower()
@@ -64,7 +100,18 @@ class BM25Retriever:
                     continue
                 denominator = frequency + k1 * (1 - b + b * length / (self.avg_doc_length or 1))
                 score += self.idf.get(term, 0.0) * frequency * (k1 + 1) / denominator
+            score += self._domain_boost(query, chunk.text + "\n" + chunk.title)
             if score >= min_score:
                 scores.append(SearchResult(chunk=chunk, score=round(score, 4)))
         return sorted(scores, key=lambda item: item.score, reverse=True)[:top_k]
 
+    @staticmethod
+    def _domain_boost(query: str, text: str) -> float:
+        boost = 0.0
+        for term in DOMAIN_TERMS:
+            if term in query and term in text:
+                boost += 8.0
+                for expanded in TERM_EXPANSIONS.get(term, ()):
+                    if expanded in text:
+                        boost += 3.0
+        return boost

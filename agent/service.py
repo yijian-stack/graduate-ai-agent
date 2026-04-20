@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 
 from agent.config import AgentConfig, load_config
@@ -188,33 +189,92 @@ class GraduateAssistant:
 
     def _extractive_answer(self, question: str, results: list[SearchResult]) -> str:
         top = results[0].chunk
+        selected = self._select_relevant_sentences(question, results)
         has_policy_source = any(
             result.chunk.source_path.startswith("data\\knowledge")
             and "首版知识库说明" not in result.chunk.source_path
             for result in results
         )
-        caveat = (
-            "2. 以下为系统从正式资料中检索到的原文摘录。若涉及具体办理，请以原文件、学院通知和研究生院审核结果为准。"
-            if has_policy_source
-            else "2. 若这是正式制度问答，请继续补充学校正式文件；当前回答只能作为建设智能体的需求/方案参考。"
-        )
+        source_label = f"《{top.source_path}》"
         lines = [
-            "已从现有知识库中检索到相关内容。当前未配置大模型接口，因此先给出可溯源的检索式答复：",
+            f"根据当前知识库，与你的问题最相关的依据来自{source_label}。",
             "",
-            f"问题：{question}",
-            "",
-            "可参考结论：",
-            f"1. 最相关资料来自《{top.source_path}》的“{top.title}”部分。",
-            caveat,
-            "",
-            "相关原文摘录：",
+            "答复要点：",
         ]
-        for index, result in enumerate(results[:3], start=1):
-            excerpt = result.chunk.text.strip().replace("\r\n", "\n")
-            if len(excerpt) > 420:
-                excerpt = excerpt[:420].rstrip() + "..."
-            lines.append(f"[{index}] {excerpt}")
+        for index, sentence in enumerate(selected[:5], start=1):
+            lines.append(f"{index}. {sentence}")
+        if has_policy_source:
+            lines.extend(
+                [
+                    "",
+                    "办理提醒：涉及个人具体情况时，还需要以学院通知、研究生院审核结果和线下办理要求为准。",
+                ]
+            )
+        else:
+            lines.extend(
+                [
+                    "",
+                    "提醒：当前命中的资料还不是完整正式制度库，建议继续补充学校正式文件后再用于对外服务。",
+                ]
+            )
         return "\n".join(lines)
+
+    @staticmethod
+    def _select_relevant_sentences(question: str, results: list[SearchResult]) -> list[str]:
+        query_terms = [
+            term
+            for term in (
+                "请假",
+                "休学",
+                "复学",
+                "重修",
+                "补考",
+                "缓考",
+                "免修",
+                "开题",
+                "中期",
+                "答辩",
+                "学位",
+                "博士",
+                "硕士",
+                "课程",
+                "考核",
+                "注册",
+                "退学",
+                "转专业",
+                "创新成果",
+                "批准",
+                "申请",
+            )
+            if term in question
+        ]
+        scored: list[tuple[int, int, str]] = []
+        seen: set[str] = set()
+        for result_index, result in enumerate(results):
+            text = re.sub(r"\s+", " ", result.chunk.text.strip())
+            sentences = re.split(r"(?<=[。；;])", text)
+            for sentence in sentences:
+                sentence = sentence.strip()
+                if len(sentence) < 12 or sentence in seen:
+                    continue
+                score = sum(5 for term in query_terms if term in sentence)
+                score += sum(1 for word in ("应当", "必须", "可以", "不得", "批准", "申请", "办理") if word in sentence)
+                if score <= 0:
+                    continue
+                seen.add(sentence)
+                scored.append((score, -result_index, sentence))
+        scored.sort(reverse=True)
+        selected = [sentence for _, _, sentence in scored[:5]]
+        if selected:
+            return selected
+
+        fallback: list[str] = []
+        for result in results[:3]:
+            text = re.sub(r"\s+", " ", result.chunk.text.strip())
+            if len(text) > 180:
+                text = text[:180].rstrip() + "..."
+            fallback.append(text)
+        return fallback
 
     @staticmethod
     def _source_dicts(results: list[SearchResult]) -> list[dict[str, object]]:
